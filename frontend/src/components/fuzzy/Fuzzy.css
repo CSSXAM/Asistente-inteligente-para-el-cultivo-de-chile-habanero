@@ -60,7 +60,6 @@
   font-weight: 500;
 }
 
-.fuzzy-field input[type="number"],
 .fuzzy-field select {
   width: 100%;
   padding: 12px;
@@ -72,24 +71,26 @@
   box-sizing: border-box;
 }
 
-.fuzzy-field input[type="number"]:focus,
 .fuzzy-field select:focus {
   outline: 1px solid #22c55e;
   border-color: #22c55e;
 }
 
-.fuzzy-field input[type="range"] {
-  width: 100%;
-  margin: 4px 0;
-  accent-color: #22c55e;
+.fuzzy-field select {
+  min-height: 46px;
   cursor: pointer;
+  color-scheme: dark;
 }
 
-.fuzzy-range-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
+.fuzzy-field select:disabled {
+  background: #242424;
   color: #9ca3af;
+  border-color: #404040;
+  cursor: not-allowed;
+}
+
+.fuzzy-field select:enabled:hover {
+  border-color: #737373;
 }
 
 .fuzzy-field small {
@@ -271,3 +272,31 @@
   border-radius: 6px;
   cursor: pointer;
 }
+
+/* Advertencias agronómicas del panel de resultados */
+.fuzzy-panel > div[role="status"] {
+  background: #302719;
+  color: #fde68a;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fuzzy-panel > div[role="status"] strong {
+  color: #fbbf24;
+}
+
+.fuzzy-panel > div[role="status"] p {
+  margin: 8px 0 0;
+}
+
+.fuzzy-retry:hover {
+  background: #16a34a;
+}
+
+/* Referencias por etapa */
+.fuzzy-reference { display: flex; flex-direction: column; gap: 5px; }
+.fuzzy-field .fuzzy-reference-ok { color: #86efac; }
+.fuzzy-field .fuzzy-reference-warning { color: #fbbf24; }
+.fuzzy-range-note { color: #9ca3af; font-size: 12px; line-height: 1.5; margin: 0 0 14px; }
+.fuzzy-field optgroup { font-weight: 600; }

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from mysql.connector import Error as MySQLError
 
 from ..modules.fuzzy.controller import calcular_riego
+from ..modules.fuzzy.variables import RANGOS_ETAPAS, RANGOS_RECOMENDADOS
 from ..modules.fuzzy.repository import (
     guardar_recomendacion,
     obtener_historial
@@ -20,8 +21,16 @@ router = APIRouter(
 
 class SolicitudRiego(BaseModel):
     humedad: float = Field(ge=0, le=100)
-    temperatura: float = Field(ge=0, le=50)
+    temperatura: float = Field(ge=0, le=40)
     etapa: int = Field(ge=1, le=6, strict=True)
+
+
+@router.get("/rangos")
+def consultar_rangos():
+    return {
+        etapa: {**rango, "recomendado": RANGOS_RECOMENDADOS[etapa]}
+        for etapa, rango in RANGOS_ETAPAS.items()
+    }
 
 
 @router.post("/riego")

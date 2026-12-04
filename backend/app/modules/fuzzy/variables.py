@@ -15,7 +15,7 @@ humedad = ctrl.Antecedent(
 
 # Temperatura ambiental (°C)
 temperatura = ctrl.Antecedent(
-    np.arange(0, 50.1, 0.1),
+    np.linspace(0, 40, 401),
     'temperatura'
 )
 
@@ -84,7 +84,7 @@ temperatura['caliente'] = fuzz.trimf(
 )
 
 temperatura['muy_caliente'] = fuzz.trapmf(
-    temperatura.universe, [34, 40, 50, 50]
+    temperatura.universe, [34, 40, 40, 40]
 )
 
 
@@ -100,6 +100,29 @@ ETAPAS = {
     5: 'fructificacion',
     6: 'cosecha'
 }
+
+# Límites operativos experimentales por etapa (extremos incluidos).
+# No representan límites fisiológicos validados en campo.
+RANGOS_ETAPAS = {
+    1: {'humedad_min': 40, 'humedad_max': 95, 'temperatura_min': 20, 'temperatura_max': 35},
+    2: {'humedad_min': 30, 'humedad_max': 95, 'temperatura_min': 15, 'temperatura_max': 40},
+    3: {'humedad_min': 20, 'humedad_max': 95, 'temperatura_min': 15, 'temperatura_max': 40},
+    4: {'humedad_min': 30, 'humedad_max': 95, 'temperatura_min': 15, 'temperatura_max': 40},
+    5: {'humedad_min': 30, 'humedad_max': 95, 'temperatura_min': 15, 'temperatura_max': 40},
+    6: {'humedad_min': 20, 'humedad_max': 95, 'temperatura_min': 15, 'temperatura_max': 40},
+}
+
+# Referencias experimentales, no límites fisiológicos por etapa validados.
+# En vivero, la referencia térmica corresponde a germinación.
+RANGOS_RECOMENDADOS = {
+    1: {'humedad_min': 80, 'humedad_max': 90, 'temperatura_min': 25, 'temperatura_max': 28},
+    2: {'humedad_min': 75, 'humedad_max': 90, 'temperatura_min': 24, 'temperatura_max': 30},
+    3: {'humedad_min': 70, 'humedad_max': 90, 'temperatura_min': 20, 'temperatura_max': 35},
+    4: {'humedad_min': 80, 'humedad_max': 90, 'temperatura_min': 24, 'temperatura_max': 30},
+    5: {'humedad_min': 80, 'humedad_max': 90, 'temperatura_min': 24, 'temperatura_max': 32},
+    6: {'humedad_min': 70, 'humedad_max': 90, 'temperatura_min': 20, 'temperatura_max': 35},
+}
+
 
 for valor, nombre in ETAPAS.items():
     etapa[nombre] = (

@@ -3,7 +3,7 @@ import math
 import skfuzzy as fuzz
 from skfuzzy import control as ctrl
 
-from .variables import humedad, temperatura, ETAPAS
+from .variables import humedad, temperatura, ETAPAS, RANGOS_ETAPAS, RANGOS_RECOMENDADOS
 from .rules import REGLAS, MATRICES, HUMEDADES, TEMPERATURAS
 
 
@@ -26,26 +26,50 @@ def validar_entradas(
     etapa_actual
 ):
 
-    if not math.isfinite(humedad_actual):
-        raise ValueError('La humedad debe ser un valor finito.')
-
-    if not math.isfinite(temperatura_actual):
-        raise ValueError('La temperatura debe ser un valor finito.')
-
-    if not 0 <= humedad_actual <= 100:
-        raise ValueError(
-            'La humedad debe estar entre 0 y 100 %.'
-        )
-
-    if not 0 <= temperatura_actual <= 50:
-        raise ValueError(
-            'La temperatura debe estar entre 0 y 50 °C.'
-        )
-
     if type(etapa_actual) is not int or etapa_actual not in ETAPAS:
-        raise ValueError(
-            'La etapa debe ser un número entero del 1 al 6.'
+        raise ValueError('La etapa debe ser un número entero del 1 al 6.')
+
+    rangos = RANGOS_ETAPAS[etapa_actual]
+    for nombre, valor, unidad in (
+        ('humedad', humedad_actual, '%'),
+        ('temperatura', temperatura_actual, '°C'),
+    ):
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor):
+            raise ValueError(f'La {nombre} debe ser un valor numérico finito.')
+        minimo = rangos[f'{nombre}_min']
+        maximo = rangos[f'{nombre}_max']
+        if not minimo <= valor <= maximo:
+            raise ValueError(
+                f'Para {ETAPAS[etapa_actual]}, la {nombre} debe estar '
+                f'entre {minimo} y {maximo} {unidad}.'
+            )
+
+
+def generar_advertencias(humedad_actual, temperatura_actual, etapa_actual):
+    advertencias = []
+    referencia = RANGOS_RECOMENDADOS[etapa_actual]
+    for nombre, valor, unidad in (
+        ('humedad', humedad_actual, '%'),
+        ('temperatura', temperatura_actual, '°C'),
+    ):
+        minimo = referencia[f'{nombre}_min']
+        maximo = referencia[f'{nombre}_max']
+        if valor < minimo or valor > maximo:
+            sentido = 'inferior' if valor < minimo else 'superior'
+            advertencias.append(
+                f'{nombre.capitalize()} {sentido} al intervalo de referencia '
+                f'experimental ({minimo}–{maximo} {unidad}).'
+            )
+    if temperatura_actual > 35:
+        advertencias.append(
+            'Riesgo de estrés térmico. El riego no garantiza eliminarlo.'
         )
+        if etapa_actual == 4:
+            advertencias.append(
+                'Durante la floración, las temperaturas superiores a 35 °C '
+                'pueden provocar aborto floral.'
+            )
+    return advertencias
 
 
 # ==========================================
@@ -178,7 +202,8 @@ def calcular_riego(
         'etapa': ETAPAS[etapa_actual],
         'minutos_riego': minutos,
         'caudal_litros_hora': CAUDAL_REFERENCIA,
-        'litros_estimados_por_gotero': round(litros, 3)
+        'litros_estimados_por_gotero': round(litros, 3),
+        'advertencias': generar_advertencias(humedad_actual, temperatura_actual, etapa_actual)
     }
 
 

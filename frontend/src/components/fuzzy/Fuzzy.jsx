@@ -3,6 +3,8 @@ import "./Fuzzy.css";
 
 const API_URL = "http://127.0.0.1:8000/api/fuzzy/riego";
 
+const RANGOS_URL = "http://127.0.0.1:8000/api/fuzzy/rangos";
+
 const HISTORIAL_URL = "http://127.0.0.1:8000/api/fuzzy/historial";
 
 const ETAPAS = [
@@ -24,9 +26,69 @@ function formatearFecha(fecha) {
 }
 
 export default function Fuzzy() {
-  const [humedad, setHumedad] = useState(40);
-  const [temperatura, setTemperatura] = useState(34);
-  const [etapa, setEtapa] = useState(5);
+  const [humedad, setHumedad] = useState("");
+  const [temperatura, setTemperatura] = useState("");
+  const [etapa, setEtapa] = useState("");
+
+  const [rangos, setRangos] = useState(null);
+  const [errorRangos, setErrorRangos] = useState("");
+  const [revisionRangos, setRevisionRangos] = useState(0);
+  const rango = rangos?.[etapa];
+
+  useEffect(() => {
+    const control = new AbortController();
+    setErrorRangos("");
+    fetch(RANGOS_URL, { signal: control.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error("No fue posible cargar los rangos.");
+        return r.json();
+      })
+      .then((datos) => {
+        if (!ETAPAS.every(({ id }) => datos?.[id]?.recomendado)) throw new Error("Actualiza el backend: faltan los rangos de referencia.");
+        if (!control.signal.aborted) setRangos(datos);
+      })
+      .catch((err) => {
+        if (!control.signal.aborted) setErrorRangos(err.message);
+      });
+    return () => control.abort();
+  }, [revisionRangos]);
+
+  function cambiarEtapa(valor) {
+    setEtapa(valor);
+    setHumedad("");
+    setTemperatura("");
+    setResultado(null);
+    setError("");
+  }
+
+  function opciones(min, max, unidad, refMin, refMax) {
+    const grupos = [[], [], []];
+    for (let valor = min; valor <= max; valor++) {
+      const grupo = valor < refMin ? 0 : valor > refMax ? 2 : 1;
+      grupos[grupo].push(<option key={valor} value={valor}>{valor} {unidad}</option>);
+    }
+    return ["Inferior a la referencia", "Referencia recomendada", "Superior a la referencia"]
+      .map((nombre, i) => grupos[i].length > 0 && (
+        <optgroup key={nombre} label={nombre}>{grupos[i]}</optgroup>
+      ));
+  }
+
+  function referenciaCampo(valor, nombre, unidad) {
+    if (!rango?.recomendado) return null;
+    const min = rango.recomendado[`${nombre}_min`];
+    const max = rango.recomendado[`${nombre}_max`];
+    const estado = valor === "" ? "" : Number(valor) < min ? "inferior" : Number(valor) > max ? "superior" : "dentro";
+    return (
+      <div className="fuzzy-reference">
+        <small>Evaluación: {rango[`${nombre}_min`]}–{rango[`${nombre}_max`]} {unidad}</small>
+        <small>Referencia experimental: {min}–{max} {unidad}</small>
+        {nombre === "temperatura" && etapa === "1" && <small>Referencia térmica de germinación.</small>}
+        {estado && <small className={estado === "dentro" ? "fuzzy-reference-ok" : "fuzzy-reference-warning"}>
+          {estado === "dentro" ? "Dentro del intervalo de referencia." : `Valor ${estado} al intervalo de referencia.`}
+        </small>}
+      </div>
+    );
+  }
 
   const [resultado, setResultado] = useState(null);
   const [calculando, setCalculando] = useState(false);
@@ -78,23 +140,12 @@ export default function Fuzzy() {
     setError("");
     setResultado(null);
 
-    if (
-      humedad === "" ||
-      !Number.isFinite(Number(humedad)) ||
-      Number(humedad) < 0 ||
-      Number(humedad) > 100
-    ) {
-      setError("La humedad debe estar entre 0 y 100 %.");
-      return;
-    }
-
-    if (
-      temperatura === "" ||
-      !Number.isFinite(Number(temperatura)) ||
-      Number(temperatura) < 0 ||
-      Number(temperatura) > 50
-    ) {
-      setError("La temperatura debe estar entre 0 y 50 °C.");
+    if (!rango || humedad === "" || temperatura === "" ||
+        !Number.isInteger(Number(humedad)) ||
+        !Number.isInteger(Number(temperatura)) ||
+        Number(humedad) < rango.humedad_min || Number(humedad) > rango.humedad_max ||
+        Number(temperatura) < rango.temperatura_min || Number(temperatura) > rango.temperatura_max) {
+      setError("Selecciona valores válidos para la etapa fenológica.");
       return;
     }
 
@@ -149,104 +200,48 @@ export default function Fuzzy() {
         >
           <h3>Configuración del cultivo</h3>
 
-          <div className="fuzzy-field">
-            <label htmlFor="fuzzy-humedad">
-              Humedad aprovechable del suelo (%)
-            </label>
-
-            <input
-              id="fuzzy-humedad"
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              value={humedad}
-              onChange={(e) => setHumedad(e.target.value)}
-              required
-            />
-
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="0.1"
-              aria-label="Ajustar humedad"
-              value={humedad === "" ? 0 : humedad}
-              onChange={(e) =>
-                setHumedad(Number(e.target.value))
-              }
-            />
-
-            <div className="fuzzy-range-labels">
-              <span>0%</span>
-              <span>100%</span>
+          {errorRangos ? (
+            <div role="alert">
+              <p className="fuzzy-error">{errorRangos}</p>
+              <button type="button" className="fuzzy-retry" onClick={() => setRevisionRangos((r) => r + 1)}>Reintentar</button>
             </div>
-
-            <small>
-              Porcentaje de agua aprovechable restante.
-            </small>
-          </div>
+          ) : !rangos && <p>Cargando rangos...</p>}
 
           <div className="fuzzy-field">
-            <label htmlFor="fuzzy-temperatura">
-              Temperatura ambiental (°C)
-            </label>
-
-            <input
-              id="fuzzy-temperatura"
-              type="number"
-              min="0"
-              max="50"
-              step="0.1"
-              value={temperatura}
-              onChange={(e) =>
-                setTemperatura(e.target.value)
-              }
-              required
-            />
-
-            <input
-              type="range"
-              min="0"
-              max="50"
-              step="0.1"
-              aria-label="Ajustar temperatura"
-              value={temperatura === "" ? 0 : temperatura}
-              onChange={(e) =>
-                setTemperatura(Number(e.target.value))
-              }
-            />
-
-            <div className="fuzzy-range-labels">
-              <span>0 °C</span>
-              <span>50 °C</span>
-            </div>
-          </div>
-
-          <div className="fuzzy-field">
-            <label htmlFor="fuzzy-etapa">
-              Etapa fenológica
-            </label>
-
-            <select
-              id="fuzzy-etapa"
-              value={etapa}
-              onChange={(e) =>
-                setEtapa(Number(e.target.value))
-              }
-            >
-              {ETAPAS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.nombre}
-                </option>
-              ))}
+            <label htmlFor="fuzzy-etapa">Etapa fenológica</label>
+            <select id="fuzzy-etapa" value={etapa} required disabled={!rangos || calculando}
+              onChange={(e) => cambiarEtapa(e.target.value)}>
+              <option value="">Selecciona una etapa</option>
+              {ETAPAS.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
             </select>
           </div>
+
+          <div className="fuzzy-field">
+            <label htmlFor="fuzzy-humedad">Humedad aprovechable del suelo (%)</label>
+            <select id="fuzzy-humedad" value={humedad} required disabled={!rango || calculando}
+              onChange={(e) => { setHumedad(e.target.value); setResultado(null); setError(""); }}>
+              <option value="">Selecciona la humedad</option>
+              {rango && opciones(rango.humedad_min, rango.humedad_max, "%", rango.recomendado.humedad_min, rango.recomendado.humedad_max)}
+            </select>
+            <small>Porcentaje de agua aprovechable restante.</small>
+            {referenciaCampo(humedad, "humedad", "%")}
+          </div>
+
+          <div className="fuzzy-field">
+            <label htmlFor="fuzzy-temperatura">Temperatura ambiental (°C)</label>
+            <select id="fuzzy-temperatura" value={temperatura} required disabled={!rango || calculando}
+              onChange={(e) => { setTemperatura(e.target.value); setResultado(null); setError(""); }}>
+              <option value="">Selecciona la temperatura</option>
+              {rango && opciones(rango.temperatura_min, rango.temperatura_max, "°C", rango.recomendado.temperatura_min, rango.recomendado.temperatura_max)}
+            </select>
+            {referenciaCampo(temperatura, "temperatura", "°C")}
+          </div>
+          <p className="fuzzy-range-note">Los intervalos de referencia y evaluación son experimentales; no equivalen a límites biológicos validados.</p>
 
           <button
             className="fuzzy-button"
             type="submit"
-            disabled={calculando}
+            disabled={calculando || !rango || humedad === "" || temperatura === ""}
           >
             {calculando
               ? "Calculando..."
@@ -315,6 +310,13 @@ export default function Fuzzy() {
                 ? "No se requiere riego"
                 : "Riego recomendado"}
           </p>
+
+          {resultado?.advertencias?.length > 0 && (
+            <div role="status" style={{ border: "1px solid #b45309", borderRadius: "8px", padding: "12px", marginBottom: "12px" }}>
+              <strong>Advertencias agronómicas</strong>
+              {resultado.advertencias.map((aviso, i) => <p key={i}>{aviso}</p>)}
+            </div>
+          )}
 
           <div className="fuzzy-result-details">
 
