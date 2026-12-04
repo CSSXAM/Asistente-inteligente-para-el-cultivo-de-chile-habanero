@@ -455,3 +455,217 @@
   }
 
 }
+
+/* ==========================================
+   TEMA OSCURO - MÓDULO CNN
+   ========================================== */
+
+.cnn-module {
+  color: #f3f4f6;
+  color-scheme: dark;
+}
+
+/* Encabezado */
+
+.cnn-header p {
+  color: #9ca3af;
+  opacity: 1;
+}
+
+.cnn-modo {
+  color: #9ca3af;
+}
+
+/* Paneles */
+
+.cnn-panel {
+  background: #1c1c1c;
+  color: #f3f4f6;
+  border-color: #363636;
+  box-shadow: none;
+}
+
+/* Vista previa */
+
+.cnn-preview {
+  background: #242424;
+  border-color: #525252;
+}
+
+.cnn-placeholder {
+  color: #9ca3af;
+}
+
+/* Selección de fotografía */
+
+.cnn-field input {
+  background: #303030;
+  color: #f3f4f6;
+  border-color: #525252;
+}
+
+.cnn-field input:focus-visible {
+  outline: 1px solid #22c55e;
+  border-color: #22c55e;
+}
+
+.cnn-field input::file-selector-button {
+  background: #404040;
+  color: #f3f4f6;
+  border: 1px solid #525252;
+  border-radius: 4px;
+  padding: 6px 12px;
+  margin-right: 12px;
+  cursor: pointer;
+}
+
+.cnn-field small {
+  color: #9ca3af;
+}
+
+/* Botón principal */
+
+.cnn-button {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.cnn-button:hover:not(:disabled) {
+  background: #16a34a;
+}
+
+/* Diagnóstico neuronal */
+
+.cnn-diagnostico.sana {
+  background: #14291c;
+  color: #86efac;
+}
+
+.cnn-diagnostico.enferma {
+  background: #321c1c;
+  color: #fca5a5;
+}
+
+/* Barras de probabilidades */
+
+.cnn-barra {
+  background: #383838;
+}
+
+.cnn-barra-sana {
+  background: #22c55e;
+}
+
+.cnn-barra-enferma {
+  background: #ef4444;
+}
+
+/* Recomendaciones */
+
+.cnn-recomendacion {
+  border-color: #363636;
+}
+
+.cnn-recomendacion p {
+  color: #d1d5db;
+}
+
+.cnn-resultado-vacio {
+  color: #9ca3af;
+}
+
+/* Advertencias */
+
+.cnn-advertencia {
+  background: #302719;
+  border-color: #b45309;
+  color: #fde68a;
+}
+
+.cnn-advertencia strong {
+  color: #fbbf24;
+}
+
+/* Mensajes de error */
+
+.cnn-error {
+  color: #f87171;
+}
+
+/* Historial de clasificaciones */
+
+.cnn-table-container table {
+  color: #f3f4f6;
+  background: #1c1c1c;
+}
+
+.cnn-table-container th,
+.cnn-table-container td {
+  border-color: #363636;
+}
+
+.cnn-table-container th {
+  background: #262626;
+  color: #d1d5db;
+}
+
+.cnn-table-container tbody tr:hover {
+  background: #262626;
+}
+
+.cnn-table-container .cnn-empty {
+  color: #9ca3af;
+}
+
+/* Etiquetas de clasificación */
+
+.cnn-etiqueta.sana {
+  background: #14291c;
+  color: #86efac;
+}
+
+.cnn-etiqueta.enferma {
+  background: #321c1c;
+  color: #fca5a5;
+}
+
+/* Botones secundarios */
+
+.cnn-retry,
+.cnn-nuevo,
+.cnn-ver {
+  border-color: #15803d;
+  color: #86efac;
+  background: transparent;
+}
+
+.cnn-retry:hover:not(:disabled),
+.cnn-nuevo:hover:not(:disabled),
+.cnn-ver:hover:not(:disabled) {
+  background: #14291c;
+}
+
+/* Análisis históricos */
+
+.cnn-ver.seleccionado {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.cnn-ver.seleccionado:hover:not(:disabled) {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.cnn-table-container tbody tr.cnn-fila-activa {
+  background: #14291c;
+}
+
+.cnn-info-historica {
+  background: #242424;
+  border-color: #363636;
+}
+
+.cnn-info-historica small {
+  color: #9ca3af;
+}
