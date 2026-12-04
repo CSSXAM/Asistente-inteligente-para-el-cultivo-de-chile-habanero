@@ -1,138 +1,420 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from typing import Literal
 
-from app.modules.astar.algorithm import astar, ruta_inspeccion
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
 from app.modules.astar.grid import (
     PASILLO,
-    HILERA_PLANTAS,
     OBSTACULO_FIJO,
     OBSTACULO_TEMPORAL,
-    PUNTO_INTERES,
+    generar_parcela,
+    distribuir_bloques,
+    generar_cultivos,
+    marcar_camas_cultivo,
+    asignar_puntos_inspeccion
 )
 
-router = APIRouter(prefix="/api/astar", tags=["A*"])
+from app.modules.astar.sampling import (
+    seleccionar_cultivos
+)
 
-TIPOS_VALIDOS = {
-    PASILLO,
-    HILERA_PLANTAS,
-    OBSTACULO_FIJO,
-    OBSTACULO_TEMPORAL,
-    PUNTO_INTERES,
-}
-
-OBSTACULOS = {
-    HILERA_PLANTAS,
-    OBSTACULO_FIJO,
-    OBSTACULO_TEMPORAL,
-}
+from app.modules.astar.metric_closure import (
+    planificar_inspeccion
+)
 
 
-class SolicitudRuta(BaseModel):
-    parcela: list[list[int]]
-    inicio: tuple[int, int]
-    destino: tuple[int, int]
-    modo: str = "directa"
-    puntos: list[dict] = []
+router = APIRouter(
+    prefix="/api/astar",
+    tags=["A*"]
+)
 
+
+MAX_OBJETIVOS = 18
+FACTOR_PRIORIDAD = 0.1
+
+
+# ==========================================
+# MODELOS DE SOLICITUD
+# ==========================================
+
+class SolicitudParcela(BaseModel):
+
+    largo: float = Field(gt=0)
+    ancho: float = Field(gt=0)
+
+    separacion_surcos: float = Field(
+        default=1.5, ge=1.2, le=1.5
+    )
+
+    separacion_plantas: float = Field(
+        default=0.5, ge=0.2, le=0.55
+    )
+
+    separacion_bloques: float = Field(
+        default=1.5, ge=0
+    )
+
+    margen_perimetral: float = Field(
+        default=1.5, ge=0
+    )
+
+    bloques_longitudinales: int = Field(
+        default=3, ge=1
+    )
+
+    bloques_transversales: int = Field(
+        default=3, ge=1
+    )
+
+
+class Obstaculo(BaseModel):
+
+    posicion: tuple[int, int]
+
+    tipo: Literal["fijo", "temporal"]
+
+
+class SolicitudRuta(SolicitudParcela):
+
+    inicio: tuple[int, int] = (0, 0)
+
+    plantas_por_surco: int = Field(
+        default=2, ge=1
+    )
+
+    prioridades: dict[
+        str,
+        Literal["alta", "media", "baja"]
+    ] = Field(default_factory=dict)
+
+    obstaculos: list[Obstaculo] = Field(
+        default_factory=list
+    )
+
+
+# ==========================================
+# GENERACIÓN DE PARCELA
+# ==========================================
+
+def construir_parcela(datos):
+
+    parcela = generar_parcela(
+        datos.largo,
+        datos.ancho,
+        datos.separacion_surcos,
+        datos.separacion_plantas,
+        datos.separacion_bloques,
+        datos.margen_perimetral
+    )
+
+    bloques = distribuir_bloques(
+        datos.largo,
+        datos.ancho,
+        datos.bloques_longitudinales,
+        datos.bloques_transversales,
+        datos.separacion_bloques,
+        datos.margen_perimetral
+    )
+
+    cultivos = generar_cultivos(
+        bloques,
+        datos.separacion_surcos,
+        datos.separacion_plantas
+    )
+
+    parcela = marcar_camas_cultivo(
+        parcela,
+        cultivos
+    )
+
+    return parcela, cultivos
+
+
+# ==========================================
+# VALIDACIÓN DE POSICIONES
+# ==========================================
+
+def validar_posicion(parcela, posicion):
+
+    fila, columna = posicion
+
+    if not (
+        0 <= fila < parcela["filas"]
+        and 0 <= columna < parcela["columnas"]
+    ):
+
+        raise ValueError(
+            f"Posición fuera de la parcela: {posicion}"
+        )
+
+
+# ==========================================
+# ASIGNACIÓN DE OBSTÁCULOS
+# ==========================================
+
+def asignar_obstaculos(parcela, obstaculos):
+
+    matriz = parcela["matriz"]
+
+    for obstaculo in obstaculos:
+
+        validar_posicion(
+            parcela,
+            obstaculo.posicion
+        )
+
+        fila, columna = obstaculo.posicion
+
+        if matriz[fila][columna] != PASILLO:
+
+            raise ValueError(
+                "Los obstáculos deben colocarse "
+                "sobre pasillos disponibles."
+            )
+
+        matriz[fila][columna] = (
+            OBSTACULO_FIJO
+            if obstaculo.tipo == "fijo"
+            else OBSTACULO_TEMPORAL
+        )
+
+
+# ==========================================
+# INFORMACIÓN DE CULTIVOS
+# ==========================================
+
+def obtener_totales(cultivos):
+
+    total_surcos = sum(
+        len(bloque["surcos"])
+        for bloque in cultivos
+    )
+
+    total_plantas = sum(
+        len(surco["plantas"])
+        for bloque in cultivos
+        for surco in bloque["surcos"]
+    )
+
+    return {
+        "total_bloques": len(cultivos),
+        "total_surcos": total_surcos,
+        "total_plantas": total_plantas
+    }
+
+
+# ==========================================
+# ENDPOINT: GENERAR PARCELA
+# ==========================================
+
+@router.post("/parcela")
+def crear_parcela(datos: SolicitudParcela):
+
+    try:
+
+        parcela, cultivos = construir_parcela(
+            datos
+        )
+
+        return {
+            "mensaje": "Parcela generada correctamente",
+            "parcela": parcela,
+            "cultivos": cultivos,
+            **obtener_totales(cultivos)
+        }
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+
+# ==========================================
+# ENDPOINT: CALCULAR RUTA
+# ==========================================
 
 @router.post("/ruta")
 def calcular_ruta(datos: SolicitudRuta):
-    parcela = datos.parcela
 
-    # Validar que la parcela no esté vacía
-    if not parcela or not parcela[0]:
-        raise HTTPException(
-            status_code=400,
-            detail="La parcela no puede estar vacía"
-        )
+    try:
 
-    columnas = len(parcela[0])
+        # Comprobar que existan surcos priorizados.
 
-    # Comprobar que todas las filas tengan igual longitud
-    if any(len(fila) != columnas for fila in parcela):
-        raise HTTPException(
-            status_code=400,
-            detail="Todas las filas deben tener el mismo tamaño"
-        )
+        if not datos.prioridades:
 
-    # Validar los cinco tipos de celdas
-    if any(
-        celda not in TIPOS_VALIDOS
-        for fila in parcela
-        for celda in fila
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Las celdas deben contener valores entre 0 y 4"
-        )
-
-    # Validar las posiciones de inicio y destino
-    for posicion in (datos.inicio, datos.destino):
-        fila, columna = posicion
-
-        if not (
-            0 <= fila < len(parcela)
-            and 0 <= columna < columnas
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail="Inicio o destino fuera de la parcela"
+            raise ValueError(
+                "Debes priorizar al menos un surco."
             )
 
-        if parcela[fila][columna] in OBSTACULOS:
-            raise HTTPException(
-                status_code=400,
-                detail="Inicio o destino sobre una celda no transitable"
+        # Calcular objetivos únicamente a partir
+        # de los surcos seleccionados.
+
+        cantidad_surcos = len(datos.prioridades)
+
+        cantidad_objetivos = (
+            cantidad_surcos
+            * datos.plantas_por_surco
+        )
+
+        if cantidad_objetivos > MAX_OBJETIVOS:
+
+            raise ValueError(
+                f"Seleccionaste {cantidad_objetivos} plantas. "
+                f"El máximo permitido es de "
+                f"{MAX_OBJETIVOS} objetivos."
             )
 
-    # Verificar los puntos de inspección antes de calcular la ruta.
-    if datos.modo not in ("directa", "inspeccion"):
-        raise HTTPException(status_code=400, detail="Modo no válido")
+        # Construir la parcela.
 
-    puntos = datos.puntos if datos.modo == "inspeccion" else []
-    posiciones = set()
-    for punto in puntos:
-        posicion = punto.get("posicion")
-        prioridad = punto.get("prioridad")
-        if (not isinstance(posicion, list) or len(posicion) != 2
-                or any(type(n) is not int for n in posicion)
-                or prioridad not in ("alta", "media", "baja")):
-            raise HTTPException(status_code=400, detail="Punto de inspección inválido")
-        f, c = posicion
-        if not (0 <= f < len(parcela) and 0 <= c < columnas):
-            raise HTTPException(status_code=400, detail="Punto fuera de la parcela")
-        if parcela[f][c] != PUNTO_INTERES:
-            raise HTTPException(status_code=400, detail="El punto debe estar sobre una celda de interés")
-        if (f, c) in posiciones:
-            raise HTTPException(status_code=400, detail="Punto de inspección duplicado")
-        posiciones.add((f, c))
-
-    if datos.modo == "inspeccion":
-        ruta, visitados, inaccesibles = ruta_inspeccion(
-            parcela, datos.inicio, datos.destino, puntos
+        parcela, cultivos = construir_parcela(
+            datos
         )
-    else:
-        ruta = astar(parcela, datos.inicio, datos.destino)
-        visitados, inaccesibles = [], []
 
-    if ruta is None:
-        return {
-            "ruta": None,
-            "costo": None,
-            "movimientos": 0,
-            "mensaje": "No existe una ruta que complete la inspección" if datos.modo == "inspeccion" else "No existe una ruta disponible",
-            "puntos_visitados": visitados,
-            "puntos_inaccesibles": inaccesibles
+        matriz = parcela["matriz"]
+
+        # Colocar obstáculos adicionales, si existen.
+
+        asignar_obstaculos(
+            parcela,
+            datos.obstaculos
+        )
+
+        # Validar punto de inicio.
+
+        validar_posicion(
+            parcela,
+            datos.inicio
+        )
+
+        fila, columna = datos.inicio
+
+        if matriz[fila][columna] != PASILLO:
+
+            raise ValueError(
+                "El inicio debe estar sobre un pasillo."
+            )
+
+        # Seleccionar exclusivamente las plantas
+        # de los surcos priorizados.
+
+        seleccionados = seleccionar_cultivos(
+            cultivos,
+            datos.plantas_por_surco,
+            datos.prioridades
+        )
+
+        # Asignar puntos de inspección.
+
+        asignacion = asignar_puntos_inspeccion(
+            parcela,
+            seleccionados
+        )
+
+        if asignacion["sin_acceso"]:
+
+            raise ValueError(
+                "Existen plantas sin acceso: "
+                f"{asignacion['sin_acceso']}"
+            )
+
+        puntos = asignacion["puntos"]
+
+        objetivos = [
+            punto["posicion"]
+            for punto in puntos
+        ]
+
+        if len(set(objetivos)) != len(objetivos):
+
+            raise ValueError(
+                "Existen plantas cuyos puntos de inspección "
+                "coinciden en una misma celda. "
+                "Reduce la cantidad de plantas seleccionadas."
+            )
+
+        # Obtener prioridades de los puntos.
+
+        prioridades_puntos = {
+            punto["posicion"]: punto["prioridad"]
+            for punto in puntos
         }
 
-    # Cada desplazamiento cuesta una unidad
-    costo = len(ruta) - 1
+        # Ejecutar planificador A*.
 
-    return {
-        "ruta": ruta,
-        "costo": costo,
-        "movimientos": len(ruta) - 1,
-        "mensaje": "Ruta calculada correctamente",
-        "puntos_visitados": visitados,
-        "puntos_inaccesibles": []
-    }
+        resultado = planificar_inspeccion(
+            matriz,
+            datos.inicio,
+            objetivos,
+            prioridades=prioridades_puntos,
+            factor_prioridad=FACTOR_PRIORIDAD
+        )
+
+        if resultado is None:
+
+            raise ValueError(
+                "No existe una ruta de inspección."
+            )
+
+        # Ordenar puntos según su visita.
+
+        puntos_por_posicion = {
+            punto["posicion"]: punto
+            for punto in puntos
+        }
+
+        puntos_visitados = [
+            puntos_por_posicion[posicion]
+            for posicion
+            in resultado["objetivos_visitados"]
+        ]
+
+        # Calcular distancia física.
+
+        distancia_metros = round(
+            resultado["movimientos"]
+            * parcela["resolucion"],
+            2
+        )
+
+        # Información sobre las prioridades.
+
+        resumen_prioridades = {
+            prioridad: sum(
+                valor == prioridad
+                for valor in datos.prioridades.values()
+            )
+            for prioridad in ("alta", "media", "baja")
+        }
+
+        return {
+            "mensaje": "Ruta calculada correctamente",
+            "parcela": parcela,
+            "cultivos": cultivos,
+            "plantas_seleccionadas": seleccionados,
+            "puntos_inspeccion": puntos,
+            "puntos_visitados": puntos_visitados,
+            "puntos_inaccesibles": [],
+            "surcos_priorizados": cantidad_surcos,
+            "cantidad_objetivos": cantidad_objetivos,
+            "resumen_prioridades": resumen_prioridades,
+            "distancia_metros": distancia_metros,
+            "costo": resultado["costo_ponderado"],
+            **obtener_totales(cultivos),
+            **resultado
+        }
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except RuntimeError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
