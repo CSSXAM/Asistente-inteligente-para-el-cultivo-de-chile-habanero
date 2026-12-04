@@ -16,6 +16,20 @@ const ETAPAS = [
   { id: 6, nombre: "Cosecha", clave: "cosecha" },
 ];
 
+// Categoría predominante según las funciones de pertenencia de variables.py.
+// En caso de empate se conserva la primera categoría.
+function categoriaHumedad(valor) {
+  const h = Number(valor);
+  const grados = [
+    ["Muy seca", Math.max(0, Math.min(1, (35 - h) / 15))],
+    ["Seca", Math.max(0, Math.min((h - 20) / 20, (60 - h) / 20))],
+    ["Moderada", Math.max(0, Math.min((h - 45) / 20, (80 - h) / 15))],
+    ["Óptima", Math.max(0, Math.min(1, (h - 70) / 10, (95 - h) / 5))],
+    ["Muy húmeda", Math.max(0, Math.min(1, (h - 90) / 5))],
+  ];
+  return grados.reduce((mejor, actual) => actual[1] > mejor[1] ? actual : mejor)[0];
+}
+
 function nombreEtapa(clave) {
   return ETAPAS.find((item) => item.clave === clave)?.nombre ?? clave;
 }
@@ -65,7 +79,11 @@ export default function Fuzzy() {
     const grupos = [[], [], []];
     for (let valor = min; valor <= max; valor++) {
       const grupo = valor < refMin ? 0 : valor > refMax ? 2 : 1;
-      grupos[grupo].push(<option key={valor} value={valor}>{valor} {unidad}</option>);
+      grupos[grupo].push(
+        <option key={valor} value={valor}>
+          {valor} {unidad}{unidad === "%" ? ` — ${categoriaHumedad(valor)}` : ""}
+        </option>
+      );
     }
     return ["Inferior a la referencia", "Referencia recomendada", "Superior a la referencia"]
       .map((nombre, i) => grupos[i].length > 0 && (
