@@ -16,10 +16,13 @@ const ETAPAS = [
   { id: 6, nombre: "Cosecha", clave: "cosecha" },
 ];
 
-// Categoría predominante según las funciones de pertenencia de variables.py.
+// Etiqueta visual según la referencia de la etapa y las funciones de pertenencia.
 // En caso de empate se conserva la primera categoría.
-function categoriaHumedad(valor) {
+function categoriaHumedad(valor, refMin, refMax) {
   const h = Number(valor);
+  // Etiquetas visuales relativas a la referencia experimental de la etapa.
+  if (h > refMax) return "Humedad elevada";
+  if (h >= refMin) return "Recomendada";
   const grados = [
     ["Muy seca", Math.max(0, Math.min(1, (35 - h) / 15))],
     ["Seca", Math.max(0, Math.min((h - 20) / 20, (60 - h) / 20))],
@@ -27,7 +30,8 @@ function categoriaHumedad(valor) {
     ["Óptima", Math.max(0, Math.min(1, (h - 70) / 10, (95 - h) / 5))],
     ["Muy húmeda", Math.max(0, Math.min(1, (h - 90) / 5))],
   ];
-  return grados.reduce((mejor, actual) => actual[1] > mejor[1] ? actual : mejor)[0];
+  const categoria = grados.reduce((mejor, actual) => actual[1] > mejor[1] ? actual : mejor)[0];
+  return categoria === "Óptima" || categoria === "Muy húmeda" ? "Inferior a la referencia" : categoria;
 }
 
 function nombreEtapa(clave) {
@@ -51,7 +55,6 @@ export default function Fuzzy() {
 
   useEffect(() => {
     const control = new AbortController();
-    setErrorRangos("");
     fetch(RANGOS_URL, { signal: control.signal })
       .then((r) => {
         if (!r.ok) throw new Error("No fue posible cargar los rangos.");
@@ -81,7 +84,7 @@ export default function Fuzzy() {
       const grupo = valor < refMin ? 0 : valor > refMax ? 2 : 1;
       grupos[grupo].push(
         <option key={valor} value={valor}>
-          {valor} {unidad}{unidad === "%" ? ` — ${categoriaHumedad(valor)}` : ""}
+          {valor} {unidad}{unidad === "%" ? ` — ${categoriaHumedad(valor, refMin, refMax)}` : ""}
         </option>
       );
     }
@@ -221,7 +224,7 @@ export default function Fuzzy() {
           {errorRangos ? (
             <div role="alert">
               <p className="fuzzy-error">{errorRangos}</p>
-              <button type="button" className="fuzzy-retry" onClick={() => setRevisionRangos((r) => r + 1)}>Reintentar</button>
+              <button type="button" className="fuzzy-retry" onClick={() => { setErrorRangos(""); setRevisionRangos((r) => r + 1); }}>Reintentar</button>
             </div>
           ) : !rangos && <p>Cargando rangos...</p>}
 
